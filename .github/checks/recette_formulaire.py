@@ -4,6 +4,8 @@ import os
 import shutil
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import urlopen
 
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
@@ -34,6 +36,12 @@ try:
         time.sleep(8)
 
     wait = WebDriverWait(browser, 65)
+    endpoint = browser.execute_script("return window.PASSATION.sheetsWebAppUrl;")
+    assert urlsplit(endpoint).hostname == "script.google.com"
+    with urlopen(endpoint, timeout=40) as health:
+        final_host = urlsplit(health.geturl()).hostname
+        assert health.status == 200 and final_host != "accounts.google.com", "Le service demande une connexion Google."
+        print(f"Application Web accessible anonymement (HTTP {health.status}).")
     assert browser.get_cookie("passation_session_v1") is None
     browser.find_element(By.CSS_SELECTOR, '[data-choice="no"]').click()
     assert browser.find_element(By.ID, "request-form").is_displayed()
@@ -55,5 +63,9 @@ try:
     assert result.find_element(By.TAG_NAME, "h3").text == "Licence logicielle"
     assert len(result.find_elements(By.TAG_NAME, "li")) == 3
     print(f"Inscription confirmée par le formulaire public pour {ALIAS}. Canal de mesure : test.")
+except Exception:
+    messages = browser.find_elements(By.CSS_SELECTOR, "#form-slot .status")
+    print("État affiché par la landing :", messages[0].text if messages else "aucun message dans le formulaire")
+    raise
 finally:
     browser.quit()
