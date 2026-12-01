@@ -2,11 +2,12 @@ name: Vérifier la page publiée
 on:
   push:
     branches: [recette-publique]
-permissions: {}
+permissions:
+  contents: read
 jobs:
   visite:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - name: Ouvrir la landing publique depuis Chrome
         env:
@@ -39,3 +40,40 @@ jobs:
               assert page.sections == 5 and {"hero-cta", "form-slot"} <= page.ids, filename
               print(f"{filename} : mention pédagogique, cinq sections et invitation à préparer la fiche vérifiées.")
           PY
+      - name: Vérifier le bouton d’activation dans Chrome
+        shell: bash
+        run: |
+          set -eu
+          url='https://gatiescrime.github.io/passation-agences/activation/?verification=1#classeur=aaaaaaaaaaaaaaaaaaaaaaaa&projet=bbbbbbbbbbbbbbbbbbbbbbbb'
+          google-chrome --headless --disable-dev-shm-usage --virtual-time-budget=7000 --dump-dom "$url" > "$RUNNER_TEMP/activation.html"
+          python3 - <<'PY'
+          import os
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class Activation(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.elements = {}
+              def handle_starttag(self, tag, attrs):
+                  item = dict(attrs)
+                  if item.get("id"):
+                      self.elements[item["id"]] = item
+          page = Activation()
+          page.feed((Path(os.environ["RUNNER_TEMP"]) / "activation.html").read_text(encoding="utf-8"))
+          assert "disabled" not in page.elements["copier"]
+          assert page.elements["editeur"]["href"] == "https://script.google.com/home/projects/" + "b"*24 + "/edit"
+          print("Le bouton de copie et l’ouverture de l’éditeur sont prêts.")
+          PY
+      - name: Ouvrir les fichiers de recette
+        if: contains(github.event.head_commit.message, '[recette-formulaire]')
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Envoyer une seule demande de test après activation
+        if: contains(github.event.head_commit.message, '[recette-formulaire]')
+        shell: bash
+        run: |
+          set -eu
+          python3 -m venv "$RUNNER_TEMP/recette-env"
+          "$RUNNER_TEMP/recette-env/bin/pip" -q install selenium==4.27.1
+          "$RUNNER_TEMP/recette-env/bin/python" .github/checks/recette_formulaire.py
