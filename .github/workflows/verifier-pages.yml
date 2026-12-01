@@ -1,0 +1,41 @@
+name: Vérifier la page publiée
+on:
+  push:
+    branches: [recette-publique]
+permissions: {}
+jobs:
+  visite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Ouvrir la landing publique depuis Chrome
+        env:
+          URL: https://gatiescrime.github.io/passation-agences/
+        shell: bash
+        run: |
+          set -eu
+          curl --retry 3 --fail --silent --show-error --location "$URL" -o "$RUNNER_TEMP/page.html"
+          google-chrome --headless --disable-dev-shm-usage --window-size=390,844 --dump-dom "$URL" > "$RUNNER_TEMP/mobile.html"
+          python3 - <<'PY'
+          import os
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class Landing(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.sections = 0
+                  self.ids = set()
+                  self.text_parts = []
+              def handle_starttag(self, name, attrs):
+                  self.sections += int(name == "section")
+                  self.ids.add(dict(attrs).get("id"))
+              def handle_data(self, text):
+                  self.text_parts.append(text)
+          for filename in ["page.html", "mobile.html"]:
+              page = Landing()
+              page.feed((Path(os.environ["RUNNER_TEMP"]) / filename).read_text(encoding="utf-8"))
+              words = " ".join(page.text_parts)
+              assert "Projet étudiant IÉSEG, non affilié à Qonto" in words, filename
+              assert page.sections == 5 and {"hero-cta", "form-slot"} <= page.ids, filename
+              print(f"{filename} : mention pédagogique, cinq sections et invitation à préparer la fiche vérifiées.")
+          PY
