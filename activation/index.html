@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Activer le formulaire · Passation</title>
+  <link rel="icon" href="data:,">
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#f6f5f0;color:#24221d;font:1rem/1.6 system-ui,sans-serif}
+    main{max-width:49rem;margin:5vh auto;padding:clamp(1.25rem,5vw,3rem)}header{border-bottom:1px solid #c8c4ba;padding-bottom:1.25rem;font-weight:650}
+    h1{font-family:Georgia,serif;font-size:clamp(2rem,5vw,3.8rem);font-weight:500;line-height:1.06;margin:2.4rem 0 1rem}
+    ol{padding-left:1.5rem}li{padding:.35rem 0 .45rem .25rem}.actions{display:flex;gap:.8rem;flex-wrap:wrap;margin:1.3rem 0}
+    button,.button{font:inherit;font-weight:650;border:1px solid #26251f;display:inline-block;padding:.65rem 1rem;border-radius:.4rem;cursor:pointer;text-decoration:none;background:#24221d;color:white}
+    .button{background:white;color:#24221d}:focus-visible{outline:3px solid #654b96;outline-offset:3px}
+    button:disabled{opacity:.55;cursor:default}code{font: .9em ui-monospace,monospace;background:#e8e5ee;padding:.12rem .25rem}
+    [hidden]{display:none!important}textarea{width:100%;height:13rem;font: .85rem/1.4 ui-monospace,monospace;padding:.6rem}#status{min-height:1.6em}
+    @media(max-width:500px){main{margin:0 auto}.actions{flex-direction:column;align-items:flex-start}}
+  </style>
+  <script defer src="./activation.js"></script>
+</head>
+<body><main>
+  <header>Passation · Administration de l’atelier IÉSEG</header>
+  <h1>Activer le formulaire.</h1>
+  <p>Cette page prépare le code pour ton projet Google. Google te demandera d’autoriser l’écriture des demandes de test dans ton classeur.</p>
+  <div class="actions"><button id="copier" type="button" disabled>Copier le code</button><a id="editeur" class="button" hidden target="_blank" rel="noopener noreferrer">Ouvrir mon projet Apps Script</a></div>
+  <p id="status" role="status" aria-live="polite"></p>
+  <div id="secours" hidden><label for="source">Code à copier dans son intégralité</label><textarea id="source" readonly spellcheck="false"></textarea></div>
+  <ol>
+    <li>Dans le fichier <strong>Code.gs</strong> de l’éditeur Google, sélectionne tout le contenu, colle le code puis enregistre.</li>
+    <li>Choisis <strong>Déployer → Nouveau déploiement → Application Web</strong>. Sélectionne <strong>Moi</strong> pour l’exécution et <strong>Tout le monde</strong> pour l’accès. Clique sur <strong>Déployer</strong> et valide l’autorisation demandée par Google.</li>
+    <li>Ouvre l’adresse de l’application Web qui finit par <code>/exec</code>. Elle sera enregistrée dans l’onglet <strong>Pilotage</strong> du CRM.</li>
+  </ol>
+</main></body></html>

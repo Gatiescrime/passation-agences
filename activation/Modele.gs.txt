@@ -1,0 +1,93 @@
+// Application Web liée au classeur du projet.
+const WORKBOOK_ID = "__CLASSEUR__";
+const LANDING_ORIGIN = "https://gatiescrime.github.io";
+const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+const AGENCIES = ["Studio Onde","Atelier Pixel","Agence Réplique"];
+const PRIORITIES = ["Licence logicielle","Déplacement client","Achat pour une mission"];
+const CHANNELS = ["direct","linkedin","recherche","reference","classe","professeur","qr","test"];
+const EVENTS = ["page_view","clic_cta","ouverture_formulaire"];
+
+function rowFor(sheet, column, value) {
+  const count = sheet.getLastRow() - 1;
+  if (count < 1) return 0;
+  const found = sheet.getRange(2,column,count,1).createTextFinder(value).matchEntireCell(true).findNext();
+  return found ? found.getRow() : 0;
+}
+
+function recordVisit(ss, session, event, channel) {
+  if (!UUID.test(session) || !EVENTS.includes(event) || !CHANNELS.includes(channel)) throw new Error("Mesure invalide");
+  const sheet = ss.getSheetByName("Mesures");
+  for (const kind of new Set(["page_view",event])) {
+    const key = session + "/" + kind;
+    if (!rowFor(sheet,1,key)) sheet.appendRow([key,session,kind,channel,new Date()]);
+  }
+}
+
+function recordLead(ss, p) {
+  const name = String(p.name || "").trim();
+  const email = String(p.email || "").trim().toLowerCase();
+  if (!UUID.test(p.request_id) || !/^TEST[ A-Za-z0-9_-]{0,36}$/.test(name) ||
+      email.length > 80 || !/^[a-z0-9._+\-]+@example\.test$/.test(email) ||
+      !AGENCIES.includes(p.agency) || !PRIORITIES.includes(p.priority)) throw new Error("Demande invalide");
+  if (p.session !== null) recordVisit(ss,p.session,"page_view",p.source);
+  const accountId = "D-" + (AGENCIES.indexOf(p.agency) + 1);
+  const accounts = ss.getSheetByName("Comptes"), contacts = ss.getSheetByName("Contacts");
+  const activities = ss.getSheetByName("Activités");
+  let accountRow = rowFor(accounts,2,accountId);
+  if (!accountRow) {
+    accounts.appendRow([p.agency,accountId,"","","","","","Agence fictive"]);
+    accountRow = rowFor(accounts,2,accountId);
+  }
+  // Copier les trois formules conserve les agrégats et la syntaxe locale du classeur.
+  accounts.getRange(2,24,1,3).copyTo(accounts.getRange(accountRow,24,1,3),SpreadsheetApp.CopyPasteType.PASTE_FORMULA,false);
+  const contactRow = rowFor(contacts,2,p.request_id);
+  if (contactRow) {
+    const r = contacts.getRange(contactRow,1,1,8).getValues()[0];
+    if (r[0] !== name || r[2] !== accountId || r[5] !== email || r[7] !== p.priority) throw new Error("Demande incohérente");
+  } else {
+    contacts.appendRow([name,p.request_id,accountId,p.agency,"",email,p.agency,p.priority,"Formulaire","À qualifier","",new Date()]);
+  }
+  // En cas d'écriture partielle, un nouvel essai rétablit l'activité manquante.
+  if (!rowFor(activities,2,p.request_id)) activities.appendRow(["Formulaire reçu",p.request_id,"Inscription",new Date()]);
+}
+
+function doPost(e) {
+  let nonce = "", ok = false;
+  const lock = LockService.getScriptLock();
+  try {
+    const raw = e && e.parameter && e.parameter.payload;
+    if (typeof raw !== "string" || raw.length > 2600) throw new Error("Taille");
+    const packet = JSON.parse(raw);
+    if (!UUID.test(packet.nonce)) throw new Error("Référence");
+    nonce = packet.nonce;
+    const p = packet.payload;
+    if (!p || typeof p !== "object") throw new Error("Données");
+    lock.waitLock(20000);
+    const ss = SpreadsheetApp.openById(WORKBOOK_ID);
+    if (packet.kind === "mesure") recordVisit(ss,p.session,p.event,p.source);
+    else if (packet.kind === "inscriptions") recordLead(ss,p);
+    else throw new Error("Action");
+    SpreadsheetApp.flush(); ok = true;
+  } catch (error) {
+    ok = false;
+  } finally {
+    if (lock.hasLock()) lock.releaseLock();
+  }
+  const receipt = JSON.stringify({type:"passation-receipt",nonce:nonce,ok:ok});
+  return HtmlService.createHtmlOutput("<!doctype html><meta charset=utf-8><script>window.top.postMessage(" +
+      receipt + "," + JSON.stringify(LANDING_ORIGIN) + ");</script>").setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+function doGet() {
+  const url = ScriptApp.getService().getUrl() || "";
+  const deployed = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url);
+  if (deployed) {
+    const pilotage = SpreadsheetApp.openById(WORKBOOK_ID).getSheetByName("Pilotage");
+    if (pilotage.getRange("B28").getValue() !== url) {
+      pilotage.getRange("A28:C28").setValues([["Application Web du formulaire", url, "Déploiement signalé par le projet Apps Script."]]);
+    }
+  }
+  return HtmlService.createHtmlOutput(deployed
+    ? "<h1>Passation est activé dans Google.</h1><p>Le lien de déploiement est enregistré dans l’onglet Pilotage de votre CRM. Vous pouvez fermer cet onglet.</p>"
+    : "<h1>Déploiement en attente</h1><p>Ouvrez l’adresse de l’application Web qui se termine par /exec.</p>");
+}
