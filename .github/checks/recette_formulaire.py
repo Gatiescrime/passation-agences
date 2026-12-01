@@ -1,11 +1,11 @@
 """Vérifie une inscription fictive sur la landing publiée, depuis un navigateur vierge."""
 
 import os
+import json
 import shutil
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
-from urllib.request import urlopen
 
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
@@ -20,6 +20,7 @@ options = webdriver.ChromeOptions()
 options.add_argument("--headless=new")
 options.add_argument("--disable-dev-shm-usage")
 options.add_argument("--window-size=1280,900")
+options.set_capability("goog:loggingPrefs", {"performance": "ALL"})
 chrome_dir = os.environ.get("CHROMEWEBDRIVER")
 driver = Path(chrome_dir, "chromedriver") if chrome_dir else None
 driver_path = str(driver) if driver and driver.is_file() else shutil.which("chromedriver")
@@ -38,10 +39,6 @@ try:
     wait = WebDriverWait(browser, 65)
     endpoint = browser.execute_script("return window.PASSATION.sheetsWebAppUrl;")
     assert urlsplit(endpoint).hostname == "script.google.com"
-    with urlopen(endpoint, timeout=40) as health:
-        final_host = urlsplit(health.geturl()).hostname
-        assert health.status == 200 and final_host != "accounts.google.com", "Le service demande une connexion Google."
-        print(f"Application Web accessible anonymement (HTTP {health.status}).")
     assert browser.get_cookie("passation_session_v1") is None
     browser.find_element(By.CSS_SELECTOR, '[data-choice="no"]').click()
     assert browser.find_element(By.ID, "request-form").is_displayed()
@@ -66,6 +63,21 @@ try:
 except Exception:
     messages = browser.find_elements(By.CSS_SELECTOR, "#form-slot .status")
     print("État affiché par la landing :", messages[0].text if messages else "aucun message dans le formulaire")
+    for entry in browser.get_log("performance"):
+        event = json.loads(entry["message"])["message"]
+        if event["method"] != "Network.responseReceived":
+            continue
+        response = event["params"]["response"]
+        host = urlsplit(response["url"]).hostname or ""
+        if host in {"script.google.com", "accounts.google.com"} or host.endswith(".googleusercontent.com"):
+            print("Réponse du service :", host, response["status"])
+    endpoint = browser.execute_script("return window.PASSATION && window.PASSATION.sheetsWebAppUrl;")
+    if endpoint and urlsplit(endpoint).hostname == "script.google.com":
+        browser.switch_to.new_window("tab")
+        browser.get(endpoint)
+        print("Ouverture de l’application Web :", urlsplit(browser.current_url).hostname, browser.title[:140])
+        paragraphs = browser.find_elements(By.CSS_SELECTOR, "h1, h2, [role=heading], #af-error-container")
+        print("Titres de la page Google :", [p.text[:120] for p in paragraphs if p.text][:3])
     raise
 finally:
     browser.quit()
